@@ -1,0 +1,119 @@
+#include <Arduino.h>
+#include <FastLED.h>
+
+// ------------------ LED SETTINGS ------------------
+#define LED_PIN    5       // GPIO5 (D1) on ESP8266
+#define NUM_LEDS   256     // 8 x 32 = 256 LEDs
+#define BRIGHTNESS 100
+#define LED_TYPE   WS2812B
+#define COLOR_ORDER GRB
+
+CRGB leds[NUM_LEDS];
+
+// ------------------ BUTTON SETTINGS ------------------
+#define BTN_MODE    12   // GPIO12 (D6)
+#define BTN_COLOR   13   // GPIO13 (D7)
+#define BTN_BRIGHT  14   // GPIO14 (D5)
+
+// Variables for button state
+int mode = 0;
+int colorIndex = 0;
+int brightnessLevel = 100;
+
+// Debounce
+unsigned long lastPressMode = 0;
+unsigned long lastPressColor = 0;
+unsigned long lastPressBright = 0;
+
+// ------------------ MODES ------------------
+#define NUM_MODES 4  // total number of lighting modes
+
+void setup() {
+  Serial.begin(115200);
+
+  // LED Setup
+  FastLED.addLeds<LED_TYPE, LED_PIN, COLOR_ORDER>(leds, NUM_LEDS);
+  FastLED.setBrightness(BRIGHTNESS);
+
+  // Button setup
+  pinMode(BTN_MODE, INPUT_PULLUP);
+  pinMode(BTN_COLOR, INPUT_PULLUP);
+  pinMode(BTN_BRIGHT, INPUT_PULLUP);
+
+  Serial.println("LED Box Ready!");
+}
+
+void loop() {
+  // Read buttons
+  if (digitalRead(BTN_MODE) == LOW && millis() - lastPressMode > 300) {
+    mode = (mode + 1) % NUM_MODES;
+    Serial.printf("Mode changed to: %d\n", mode);
+    lastPressMode = millis();
+  }
+
+  if (digitalRead(BTN_COLOR) == LOW && millis() - lastPressColor > 300) {
+    colorIndex = (colorIndex + 1) % 8;
+    Serial.printf("Color changed to index: %d\n", colorIndex);
+    lastPressColor = millis();
+  }
+
+  if (digitalRead(BTN_BRIGHT) == LOW && millis() - lastPressBright > 300) {
+    brightnessLevel += 50;
+    if (brightnessLevel > 250) brightnessLevel = 50;
+    FastLED.setBrightness(brightnessLevel);
+    Serial.printf("Brightness set to: %d\n", brightnessLevel);
+    lastPressBright = millis();
+  }
+
+  // Run selected mode
+  switch (mode) {
+    case 0: solidColor(); break;
+    case 1: rainbowEffect(); break;
+    case 2: vuMeterEffect(); break;
+    case 3: partyTwinkle(); break;
+  }
+
+  FastLED.show();
+}
+
+// ------------------ LIGHT MODES ------------------
+
+// Solid color mode
+void solidColor() {
+  CRGB colors[8] = {
+    CRGB::Red, CRGB::Green, CRGB::Blue,
+    CRGB::Yellow, CRGB::Purple, CRGB::Cyan,
+    CRGB::Orange, CRGB::White
+  };
+  fill_solid(leds, NUM_LEDS, colors[colorIndex]);
+}
+
+// Rainbow mode
+void rainbowEffect() {
+  static uint8_t hue = 0;
+  fill_rainbow(leds, NUM_LEDS, hue, 7);
+  hue++;
+  delay(20);
+}
+
+// Fake VU meter mode (animated bars)
+void vuMeterEffect() {
+  static uint8_t level = 0;
+  level = random(0, 8); // simulate audio levels
+  fill_solid(leds, NUM_LEDS, CRGB::Black);
+
+  for (int x = 0; x < 32; x++) {
+    for (int y = 0; y < level; y++) {
+      leds[y * 32 + x] = CHSV(x * 8, 255, 255);
+    }
+  }
+  delay(50);
+}
+
+// Party Twinkle mode
+void partyTwinkle() {
+  fadeToBlackBy(leds, NUM_LEDS, 20);
+  int pos = random16(NUM_LEDS);
+  leds[pos] = CHSV(random8(), 255, 255);
+  delay(30);
+}
